@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🚁 Drone Gas Monitor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border-bottom: 1px solid #1e293b;
+      padding: 1.2rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .status-badge {
+      font-size: 0.75rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .status-badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-connected { background: #064e3b; color: #6ee7b7; }
+    .status-connected .dot { background: #34d399; }
+    .status-disconnected { background: #7f1d1d; color: #fca5a5; }
+    .status-disconnected .dot { background: #f87171; animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+    }
+
+    /* ── Severity Bar ───────────────────────────── */
+    .severity-bar {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 1.2rem 1.5rem;
+      margin-bottom: 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      border-left: 4px solid #22c55e;
+      transition: border-color 0.4s;
+    }
+
+    .severity-bar .icon { font-size: 2rem; }
+
+    .severity-bar .label {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .severity-bar .sub {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    /* ── Gas Cards Grid ─────────────────────────── */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 1.2rem;
+      text-align: center;
+      border: 1px solid #334155;
+      transition: transform 0.2s, box-shadow 0.3s, border-color 0.4s;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+
+    .card .gas-name {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      color: #94a3b8;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.5rem;
+    }
+
+    .card .gas-value {
+      font-size: 2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.3s;
+    }
+
+    .card .gas-unit {
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-top: 0.25rem;
+    }
+
+    .card .gas-bar {
+      margin-top: 0.75rem;
+      height: 4px;
+      background: #334155;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .card .gas-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.5s ease, background 0.4s;
+      width: 0%;
+    }
+
+    /* ── Chart Section ──────────────────────────── */
+    .chart-section {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 1.5rem;
+      border: 1px solid #334155;
+    }
+
+    .chart-section h2 {
+      font-size: 1rem;
+      margin-bottom: 1rem;
+      color: #cbd5e1;
+    }
+
+    canvas { width: 100% !important; height: 300px !important; }
+
+    /* ── Timestamp ──────────────────────────────── */
+    .timestamp {
+      text-align: center;
+      color: #475569;
+      font-size: 0.75rem;
+      margin-top: 1.5rem;
+    }
+
+    /* ── Responsive ─────────────────────────────── */
+    @media (max-width: 600px) {
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      main { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🚁 Drone Gas Monitor</h1>
+    <div id="statusBadge" class="status-badge status-disconnected">
+      <span class="dot"></span>
+      <span id="statusText">Disconnected</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Severity Indicator -->
+    <div id="severityBar" class="severity-bar">
+      <div class="icon" id="sevIcon">🟢</div>
+      <div>
+        <div class="label" id="sevLabel">Waiting for data…</div>
+        <div class="sub" id="sevSub">Connect ESP32 to start monitoring</div>
+      </div>
+    </div>
+
+    <!-- Gas Cards -->
+    <div class="cards" id="cardsGrid"></div>
+
+    <!-- Live Chart -->
+    <div class="chart-section">
+      <h2>📈 Live Trend (last 30 readings)</h2>
+      <canvas id="chart"></canvas>
+    </div>
+
+    <div class="timestamp" id="lastUpdate">No data received yet</div>
+  </main>
+
+  <!-- Chart.js CDN (lightweight) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+  <script>
+    // ── Config ──────────────────────────────────────
+    const GAS_INFO = {
+      smoke: { label: "Smoke",    color: "#f97316", max: 100 },
+      lpg:   { label: "LPG",     color: "#eab308", max: 60  },
+      ch4:   { label: "CH₄",     color: "#22c55e", max: 50  },
+      c3h8:  { label: "C₃H₈",   color: "#06b6d4", max: 50  },
+      h2:    { label: "H₂",      color: "#8b5cf6", max: 40  },
+      co:    { label: "CO",       color: "#ef4444", max: 100  },
+    };
+
+    const SEVERITY_LEVELS = [
+      { max: 20,  icon: "🟢", label: "Air Quality: Good",      sub: "All readings within safe limits",     borderColor: "#22c55e" },
+      { max: 40,  icon: "🟡", label: "Air Quality: Moderate",  sub: "Some gases slightly elevated",         borderColor: "#eab308" },
+      { max: 60,  icon: "🟠", label: "Air Quality: Unhealthy", sub: "Noticeable pollution detected",        borderColor: "#f97316" },
+      { max: 80,  icon: "🔴", label: "Air Quality: Severe",    sub: "High concentration – take precaution", borderColor: "#ef4444" },
+      { max: Infinity, icon: "🟣", label: "Air Quality: Hazardous", sub: "Dangerously high – evacuate area", borderColor: "#a855f7" },
+    ];
+
+    const MAX_CHART_POINTS = 30;
+
+    // ── State ───────────────────────────────────────
+    let chartData = { labels: [], datasets: [] };
+    let chart = null;
+
+    // ── Build Cards ─────────────────────────────────
+    const grid = document.getElementById("cardsGrid");
+    for (const [key, info] of Object.entries(GAS_INFO)) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.id = `card-${key}`;
+      card.innerHTML = `
+        <div class="gas-name">${info.label}</div>
+        <div class="gas-value" id="val-${key}">—</div>
+        <div class="gas-unit">ppm</div>
+        <div class="gas-bar"><div class="gas-bar-fill" id="bar-${key}"></div></div>
+      `;
+      grid.appendChild(card);
+    }
+
+    // ── Build Chart ─────────────────────────────────
+    function initChart() {
+      const ctx = document.getElementById("chart").getContext("2d");
+      const datasets = Object.entries(GAS_INFO).map(([key, info]) => ({
+        label: info.label,
+        data: [],
+        borderColor: info.color,
+        backgroundColor: info.color + "22",
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.3,
+        fill: false,
+      }));
+
+      chart = new Chart(ctx, {
+        type: "line",
+        data: { labels: [], datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 300 },
+          scales: {
+            x: {
+              display: true,
+              ticks: { color: "#475569", maxTicksLimit: 8, font: { size: 10 } },
+              grid: { color: "#1e293b" },
+            },
+            y: {
+              display: true,
+              ticks: { color: "#475569", font: { size: 10 } },
+              grid: { color: "#1e293b" },
+              title: { display: true, text: "ppm", color: "#64748b" },
+            },
+          },
+          plugins: {
+            legend: {
+              labels: { color: "#94a3b8", boxWidth: 12, font: { size: 11 } },
+            },
+          },
+        },
+      });
+    }
+
+    // ── Update UI ───────────────────────────────────
+    function updateDashboard(data) {
+      let avgPct = 0;
+      const keys = Object.keys(GAS_INFO);
+
+      keys.forEach((key) => {
+        const info = GAS_INFO[key];
+        const val = data[key] ?? 0;
+        const pct = Math.min((val / info.max) * 100, 100);
+        avgPct += pct;
+
+        // card value
+        document.getElementById(`val-${key}`).textContent = val.toFixed(1);
+
+        // bar fill
+        const bar = document.getElementById(`bar-${key}`);
+        bar.style.width = pct + "%";
+        bar.style.background = pct > 75 ? "#ef4444" : pct > 50 ? "#f97316" : info.color;
+
+        // card border glow
+        const card = document.getElementById(`card-${key}`);
+        card.style.borderColor = pct > 75 ? "#ef4444" : pct > 50 ? "#f97316" : "#334155";
+      });
+
+      avgPct /= keys.length;
+
+      // severity
+      const sev = SEVERITY_LEVELS.find((s) => avgPct <= s.max);
+      document.getElementById("sevIcon").textContent = sev.icon;
+      document.getElementById("sevLabel").textContent = sev.label;
+      document.getElementById("sevSub").textContent = sev.sub;
+      document.getElementById("severityBar").style.borderLeftColor = sev.borderColor;
+
+      // chart
+      const timeLabel = data.timestamp
+        ? new Date(data.timestamp).toLocaleTimeString()
+        : new Date().toLocaleTimeString();
+
+      chart.data.labels.push(timeLabel);
+      if (chart.data.labels.length > MAX_CHART_POINTS) chart.data.labels.shift();
+
+      keys.forEach((key, i) => {
+        chart.data.datasets[i].data.push(data[key] ?? 0);
+        if (chart.data.datasets[i].data.length > MAX_CHART_POINTS)
+          chart.data.datasets[i].data.shift();
+      });
+      chart.update("none");
+
+      // timestamp
+      document.getElementById("lastUpdate").textContent =
+        `Last update: ${timeLabel}`;
+    }
+
+    // ── WebSocket with auto-reconnect ───────────────
+    function connectWS() {
+      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+      ws.onopen = () => {
+        document.getElementById("statusBadge").className = "status-badge status-connected";
+        document.getElementById("statusText").textContent = "Live";
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          updateDashboard(data);
+        } catch (e) {
+          console.error("Bad message:", e);
+        }
+      };
+
+      ws.onclose = () => {
+        document.getElementById("statusBadge").className = "status-badge status-disconnected";
+        document.getElementById("statusText").textContent = "Reconnecting…";
+        setTimeout(connectWS, 2000);
+      };
+
+      ws.onerror = () => ws.close();
+    }
+
+    // ── Boot ────────────────────────────────────────
+    initChart();
+    connectWS();
+  </script>
+</body>
+</html>
